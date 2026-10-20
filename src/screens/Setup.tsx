@@ -5,6 +5,8 @@ import { COUNTRIES, COUNTRY_PRESETS, DECADES, GENRES, TEAM_COLORS } from '../dat
 import { minDeckSize } from '../game/engine';
 import type { GameConfig, SongSource } from '../game/types';
 import { Modal } from '../components/Modal';
+import { Player, stopAudio, unlockAudio } from '../components/Player';
+import { CATALOG } from '../data/catalog';
 import { Stepper } from '../components/Stepper';
 import { newTeam, type HostGame, type TeamDraft } from '../host/useHostGame';
 
@@ -167,6 +169,42 @@ function RoomPanel({ host }: { host: HostGame }) {
   );
 }
 
+const TEST_SONG = CATALOG.find((s) => s.id === 'queen--bohemian-rhapsody') ?? CATALOG[0];
+
+function SoundTest() {
+  const [on, setOn] = useState(false);
+  useEffect(() => () => stopAudio(), []);
+  return (
+    <section className="panel stack">
+      <div className="row spread">
+        <h2 style={{ margin: 0 }}>🔊 Probar sonido</h2>
+        <button
+          className="btn sm"
+          onClick={() => {
+            if (on) stopAudio();
+            else unlockAudio();
+            setOn(!on);
+          }}
+        >
+          {on ? 'Parar' : 'Probar'}
+        </button>
+      </div>
+      {on ? (
+        <>
+          <p className="muted small" style={{ margin: 0 }}>
+            Debería sonar «{TEST_SONG.title}» de {TEST_SONG.artist}.
+          </p>
+          <Player song={TEST_SONG} />
+        </>
+      ) : (
+        <p className="muted small" style={{ margin: 0 }}>
+          Comprueba que este dispositivo reproduce las canciones antes de empezar. Sube el volumen y quita el modo silencio.
+        </p>
+      )}
+    </section>
+  );
+}
+
 function CustomSongsModal({ value, onSave, onClose }: { value: string; onSave: (v: string) => void; onClose: () => void }) {
   const [text, setText] = useState(value);
   const parsed = useMemo(() => parseSongLines(text, true), [text]);
@@ -250,6 +288,7 @@ export function Setup({ host, onBack, onStart }: { host: HostGame; onBack: () =>
               />
             ))}
           </section>
+          <SoundTest />
           <RoomPanel host={host} />
         </div>
 

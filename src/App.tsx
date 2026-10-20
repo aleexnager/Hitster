@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import type { GameAction } from './game/types';
 import { GameView } from './components/GameView';
-import { stopAudio } from './components/Player';
+import { stopAudio, unlockAudio } from './components/Player';
 import { useHostGame } from './host/useHostGame';
 import { GuestRoom, JoinForm } from './screens/Guest';
 import { Home } from './screens/Home';
@@ -34,13 +35,30 @@ export function App() {
 
   const resumable = host.game && host.game.phase !== 'finished';
 
+  // Todas las acciones del anfitrión nacen de un toque: aprovechamos para desbloquear el audio
+  const { dispatch } = host;
+  const hostDispatch = useCallback(
+    (action: GameAction) => {
+      unlockAudio();
+      dispatch(action);
+    },
+    [dispatch],
+  );
+
   return (
     <main className="app">
       {screen.name === 'home' && (
         <Home
           onCreate={() => setScreen({ name: 'setup' })}
           onJoin={() => setScreen({ name: 'join' })}
-          onResume={resumable ? () => setScreen({ name: 'game' }) : undefined}
+          onResume={
+            resumable
+              ? () => {
+                  unlockAudio();
+                  setScreen({ name: 'game' });
+                }
+              : undefined
+          }
         />
       )}
       {screen.name === 'setup' && (
@@ -48,6 +66,7 @@ export function App() {
           host={host}
           onBack={() => setScreen({ name: 'home' })}
           onStart={() => {
+            unlockAudio();
             host.startGame();
             setScreen({ name: 'game' });
           }}
@@ -58,9 +77,12 @@ export function App() {
           game={host.game}
           myTeamId={null}
           isHost
-          dispatch={host.dispatch}
+          dispatch={hostDispatch}
           extraMembers={extraMembers}
-          onRematch={host.rematch}
+          onRematch={() => {
+            unlockAudio();
+            host.rematch();
+          }}
           onExit={() => {
             stopAudio();
             host.endGame();
