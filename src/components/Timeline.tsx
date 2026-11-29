@@ -1,6 +1,8 @@
-import { Fragment } from 'react';
+import { Plus } from 'lucide-react';
+import { LayoutGroup, motion } from 'motion/react';
+import type { CSSProperties } from 'react';
 import type { Song } from '../game/types';
-import { SongCard } from './SongCard';
+import { MysteryCard, SongCard } from './SongCard';
 
 export interface SlotMark {
   slot: number;
@@ -17,8 +19,11 @@ interface Props {
   /** En la revelación: huecos correctos y el elegido. */
   correctSlots?: number[];
   revealSlot?: number | null;
+  /** Carta recién ganada: entra con animación. */
   newCardId?: string | null;
 }
+
+const spring = { type: 'spring', stiffness: 520, damping: 40 } as const;
 
 export function Timeline({ cards, selectable, selectedSlot, onSelect, marks = [], correctSlots, revealSlot, newCardId }: Props) {
   const slot = (i: number) => {
@@ -30,37 +35,56 @@ export function Timeline({ cards, selectable, selectedSlot, onSelect, marks = []
     if (correctSlots?.includes(i)) classes.push('correct');
     else if (revealSlot === i || (correctSlots && slotMarks.length)) classes.push('wrong');
     return (
-      <button
+      <motion.button
+        layout
+        transition={spring}
         key={`slot-${i}`}
         type="button"
         className={classes.join(' ')}
         disabled={!selectable}
         onClick={() => onSelect?.(i)}
-        aria-label={`Colocar en la posición ${i + 1}`}
+        aria-label={i === 0 ? 'Antes de la primera carta' : i === cards.length ? 'Después de la última carta' : `Entre ${cards[i - 1].year} y ${cards[i].year}`}
+        aria-pressed={isSelected}
       >
-        {isSelected ? '?' : selectable ? '+' : ''}
-        {slotMarks.map((m) => (
-          <span key={m.label} className="mark" style={{ background: m.color }}>
-            {m.label}
+        {isSelected ? (
+          <motion.div layoutId="mystery" transition={spring}>
+            <MysteryCard />
+          </motion.div>
+        ) : (
+          selectable && <Plus size={16} strokeWidth={2.5} />
+        )}
+        {slotMarks.length > 0 && (
+          <span className="marks">
+            {slotMarks.map((m) => (
+              <span key={m.label} className="mark" style={{ '--team': m.color } as CSSProperties}>
+                {m.label}
+              </span>
+            ))}
           </span>
-        ))}
-      </button>
+        )}
+      </motion.button>
     );
   };
 
-  if (!cards.length && !selectable) {
-    return <p className="empty-timeline muted">Sin cartas todavía</p>;
-  }
+  if (!cards.length && !selectable) return <p className="empty-timeline">Sin cartas todavía</p>;
 
   return (
-    <div className="timeline">
-      {slot(0)}
-      {cards.map((c, i) => (
-        <Fragment key={c.id}>
-          <SongCard song={c} isNew={c.id === newCardId} />
-          {slot(i + 1)}
-        </Fragment>
-      ))}
-    </div>
+    <LayoutGroup>
+      <div className="timeline">
+        {slot(0)}
+        {cards.flatMap((c, i) => [
+          <motion.div
+            key={c.id}
+            layout
+            transition={spring}
+            initial={c.id === newCardId ? { scale: 0.4, opacity: 0, y: -40 } : false}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+          >
+            <SongCard song={c} />
+          </motion.div>,
+          slot(i + 1),
+        ])}
+      </div>
+    </LayoutGroup>
   );
 }

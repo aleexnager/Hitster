@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { Loader2, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { ATTEMPT_TEXT, resolvePreviewDetailed, type Attempt, type ProviderId } from '../audio/preview';
 import type { Song } from '../game/types';
 
@@ -148,48 +149,50 @@ export function Player({ song, onMissing, autoPlay = true }: { song: Song; onMis
 
   return (
     <div className="player">
-      <button
-        type="button"
-        className={`vinyl${playing ? ' spin' : ''}`}
-        onClick={toggle}
-        disabled={state !== 'ready'}
-        aria-label={playing ? 'Pausar' : 'Reproducir'}
-      />
-      {state === 'loading' && <span className="muted">Buscando la canción…</span>}
-      {state === 'ready' && (
-        <>
-          <div className="player-bar">
-            <div style={{ width: `${progress * 100}%` }} />
-          </div>
-          {blocked && !playing ? (
-            <button type="button" className="btn primary big pulse" onClick={toggle}>
-              ▶ Toca para escuchar
-            </button>
-          ) : (
-            <button type="button" className="btn sm" onClick={toggle}>
-              {playing ? '❚❚ Pausar' : '▶ Reproducir'}
-            </button>
-          )}
-        </>
-      )}
+      <div className="disc-wrap" style={{ '--p': progress } as CSSProperties}>
+        <div className="disc-ring" />
+        <button
+          type="button"
+          className={`disc${playing ? ' spin' : ''}`}
+          onClick={toggle}
+          disabled={state !== 'ready'}
+          aria-label={playing ? 'Pausar' : 'Reproducir'}
+        >
+          {state === 'ready' && !playing && <Play className="play-icon" size={30} fill="currentColor" />}
+          {state === 'loading' && <Loader2 className="play-icon spin-icon" size={26} />}
+        </button>
+      </div>
+      {state === 'loading' && <span className="disc-hint">Buscando la canción…</span>}
+      {state === 'ready' &&
+        (blocked && !playing ? (
+          <button type="button" className="btn primary pulse" onClick={toggle}>
+            <Play size={18} fill="currentColor" /> Toca para escuchar
+          </button>
+        ) : (
+          <button type="button" className="btn quiet sm" onClick={toggle}>
+            {playing ? <Pause size={16} /> : <Play size={16} />} {playing ? 'Pausar' : 'Reproducir'}
+          </button>
+        ))}
       {state === 'missing' && (
-        <div className="notice" style={{ textAlign: 'center' }}>
-          No hemos podido cargar el audio de esta carta.
+        <div className="notice error" style={{ flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+          <strong>No hemos podido cargar el audio de esta carta</strong>
           {attempts.length > 0 && (
-            <div className="small muted" style={{ marginTop: 6 }}>
-              {attempts.map((a) => `${a.provider}: ${ATTEMPT_TEXT[a.status]}`).join(' · ')}
-            </div>
+            <span className="tiny">{attempts.map((a) => `${a.provider}: ${ATTEMPT_TEXT[a.status]}`).join(' · ')}</span>
           )}
-          <div className="actions" style={{ marginTop: 8 }}>
-            <button type="button" className="btn sm" onClick={() => {
+          <div className="actions" style={{ marginTop: 4 }}>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => {
                 for (const k of Object.keys(audioFailures)) delete audioFailures[k as ProviderId];
                 setRetry((n) => n + 1);
-              }}>
-              ↻ Reintentar
+              }}
+            >
+              <RotateCcw size={16} /> Reintentar
             </button>
             {onMissing && (
               <button type="button" className="btn sm" onClick={onMissing}>
-                Cambiar de canción (gratis)
+                <SkipForward size={16} /> Otra canción (gratis)
               </button>
             )}
           </div>

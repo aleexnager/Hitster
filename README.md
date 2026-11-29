@@ -6,10 +6,17 @@ PWA instalable, sin registro y sin backend propio. Funciona en móvil y portáti
 
 ## Funcionalidades
 
+- **Flujo guiado en 4 pasos**: cómo jugáis (un dispositivo «maestro» o cada equipo con su móvil), modo, jugadores y música.
+- **Modos oficiales**:
+  - *Original*: basta con colocar bien la carta; acertar artista y título da una ficha (2 iniciales, máx. 5).
+  - *Pro*: colocar + decir artista y título (5 fichas, no se ganan más).
+  - *Experto*: colocar + artista + título + año exacto, que se introduce antes de revelar (3 fichas).
+  - *Cooperativo*: todos en un equipo, cada fallo cuesta una ficha; meta antes de quedarse sin fichas (5).
+  Artista y título se dicen en voz alta y el dispositivo principal marca si se acertaron.
 - **Equipos o individual**: hasta 8 equipos, con nombre, color y jugadores.
 - **Salas online**: el anfitrión abre una sala (código de 4 caracteres + QR). Cada equipo coloca y desafía desde su móvil; la música suena en el anfitrión (conectarlo al altavoz).
 - **Personalización de la partida**: rango de años/décadas, estilos (16 géneros), países (30, con atajos: España, Hispano, Latinoamérica, Anglo, Europa), cartas para ganar, fichas iniciales, tiempo por turno, margen de años (modo fácil) y desafíos on/off.
-- **Reglas completas**: fichas para saltar canción (1), desafiar (1) y comprar carta (3); ficha extra por acertar título y artista.
+- **Fichas**: saltar canción (1), desafiar «¡Temazo!» (1) y comprar carta (3).
 - **Mis canciones**: importa tu propia lista (`Título;Artista;Año;géneros;países`) y juega solo con ella o mezclada con el catálogo.
 - **Robustez**: si el anfitrión recarga la página, la partida y la sala se recuperan con el mismo código; los móviles se reconectan solos.
 

@@ -36,6 +36,10 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    // peerjs + motion + catálogo: un único bundle es aceptable para una PWA cacheada
+    chunkSizeWarningLimit: 800,
+  },
   test: {
     environment: 'node',
   },

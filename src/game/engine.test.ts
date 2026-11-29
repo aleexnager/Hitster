@@ -7,6 +7,8 @@ import {
   gameReducer,
   insertSorted,
   isSlotCorrect,
+  MODE_RULES,
+  outcome,
   redactForGuests,
 } from './engine';
 import type { GameConfig, GameState, Song } from './types';
@@ -64,9 +66,10 @@ describe('flujo de turno', () => {
     s = gameReducer(s, { type: 'SELECT_SLOT', slot: 1 });
     s = gameReducer(s, { type: 'CONFIRM' });
     expect(s.phase).toBe('reveal');
-    expect(s.result?.activeCorrect).toBe(true);
-    expect(s.timelines.a.map((x) => x.year)).toEqual([1980, 2000]);
+    expect(s.result?.placementCorrect).toBe(true);
+    expect(outcome(s)?.winnerId).toBe('a');
     s = gameReducer(s, { type: 'NEXT', now: 0 });
+    expect(s.timelines.a.map((x) => x.year)).toEqual([1980, 2000]);
     expect(s.activeIdx).toBe(1);
     expect(s.current?.year).toBe(1970);
   });
@@ -77,21 +80,23 @@ describe('flujo de turno', () => {
     s = gameReducer(s, { type: 'CONFIRM' });
     expect(s.phase).toBe('challenge');
     s = gameReducer(s, { type: 'CHALLENGE', teamId: 'b', slot: 1 });
-    expect(s.teams[1].tokens).toBe(DEFAULT_CONFIG.startingTokens - 1);
+    expect(s.teams[1].tokens).toBe(MODE_RULES.original.startingTokens - 1);
     // No se puede desafiar el mismo hueco que el activo
     expect(gameReducer(s, { type: 'CHALLENGE', teamId: 'b', slot: 0 })).toBe(s);
     s = gameReducer(s, { type: 'REVEAL' });
-    expect(s.result?.activeCorrect).toBe(false);
-    expect(s.result?.awardedTo).toBe('b');
+    expect(s.result?.placementCorrect).toBe(false);
+    expect(outcome(s)?.winnerId).toBe('b');
+    s = gameReducer(s, { type: 'NEXT', now: 0 });
     expect(s.timelines.b.map((x) => x.year)).toEqual([1990, 2000]);
     expect(s.timelines.a.map((x) => x.year)).toEqual([1980]);
   });
 
   it('saltar cuesta ficha y comprar carta cuesta 3', () => {
-    let s = setup([1980, 1990, 2000, 1970, 1960, 1950], { startingTokens: 4 });
+    let s = setup([1980, 1990, 2000, 1970, 1960, 1950], { mode: 'experto' });
     s = gameReducer(s, { type: 'SKIP' });
     expect(s.current?.year).toBe(1970);
-    expect(s.teams[0].tokens).toBe(3);
+    expect(s.teams[0].tokens).toBe(2);
+    s = { ...s, teams: s.teams.map((t, i) => (i === 0 ? { ...t, tokens: 3 } : t)) };
     s = gameReducer(s, { type: 'BUY_CARD' });
     expect(s.teams[0].tokens).toBe(0);
     expect(s.timelines.a.map((x) => x.year)).toEqual([1960, 1980]);
@@ -105,15 +110,18 @@ describe('flujo de turno', () => {
     s = gameReducer(s, { type: 'TIMEOUT' });
     expect(s.phase).toBe('reveal');
     expect(s.result?.timedOut).toBe(true);
-    expect(s.result?.awardedTo).toBeNull();
+    expect(outcome(s)?.winnerId).toBeNull();
   });
 
-  it('bonus +1 ficha una sola vez y con tope', () => {
-    let s = setup([1980, 1990, 2000, 1970], { challenges: false, startingTokens: 5 });
-    s = gameReducer(gameReducer(s, { type: 'SELECT_SLOT', slot: 1 }), { type: 'CONFIRM' });
-    s = gameReducer(s, { type: 'BONUS' });
-    expect(s.teams[0].tokens).toBe(5);
-    expect(s.bonusGiven).toBe(true);
+  it('modo original: artista y título dan ficha aunque falle, con tope de 5', () => {
+    let s = setup([1980, 1990, 2000, 1970, 1960], { challenges: false });
+    s = gameReducer(gameReducer(s, { type: 'SELECT_SLOT', slot: 0 }), { type: 'CONFIRM' });
+    s = gameReducer(s, { type: 'TOGGLE_NAMED', teamId: 'a', field: 'artist' });
+    s = gameReducer(s, { type: 'TOGGLE_NAMED', teamId: 'a', field: 'title' });
+    expect(outcome(s)).toMatchObject({ winnerId: null, earnsToken: true });
+    s = gameReducer(s, { type: 'NEXT', now: 0 });
+    expect(s.teams[0].tokens).toBe(3);
+    expect(s.timelines.a).toHaveLength(1);
   });
 
   it('gana quien llega a las cartas objetivo', () => {
@@ -130,6 +138,62 @@ describe('flujo de turno', () => {
     s = gameReducer(s, { type: 'NEXT', now: 0 });
     expect(s.phase).toBe('finished');
     expect(s.winnerIds).toEqual(['a']);
+  });
+});
+
+describe('modos de juego', () => {
+  it('pro: colocar bien no basta sin artista y título; no se ganan fichas', () => {
+    let s = setup([1980, 1990, 2000, 1970], { mode: 'pro', challenges: false });
+    expect(s.teams[0].tokens).toBe(5);
+    s = gameReducer(gameReducer(s, { type: 'SELECT_SLOT', slot: 1 }), { type: 'CONFIRM' });
+    expect(outcome(s)).toMatchObject({ winnerId: null, activeMissedRequirements: true, earnsToken: false });
+    s = gameReducer(s, { type: 'TOGGLE_NAMED', teamId: 'a', field: 'artist' });
+    expect(outcome(s)?.winnerId).toBeNull();
+    s = gameReducer(s, { type: 'TOGGLE_NAMED', teamId: 'a', field: 'title' });
+    expect(outcome(s)?.winnerId).toBe('a');
+    s = gameReducer(s, { type: 'NEXT', now: 0 });
+    expect(s.timelines.a).toHaveLength(2);
+    expect(s.teams[0].tokens).toBe(5);
+  });
+
+  it('experto: exige año exacto antes de confirmar y para ganar', () => {
+    let s = setup([1980, 1990, 2000, 1970], { mode: 'experto', challenges: false });
+    expect(s.teams[0].tokens).toBe(3);
+    s = gameReducer(s, { type: 'SELECT_SLOT', slot: 1 });
+    expect(gameReducer(s, { type: 'CONFIRM' }).phase).toBe('turn');
+    s = gameReducer(s, { type: 'SET_YEAR', year: 1999 });
+    s = gameReducer(s, { type: 'CONFIRM' });
+    s = gameReducer(gameReducer(s, { type: 'TOGGLE_NAMED', teamId: 'a', field: 'artist' }), { type: 'TOGGLE_NAMED', teamId: 'a', field: 'title' });
+    expect(outcome(s)?.winnerId).toBeNull();
+    let exact = setup([1980, 1990, 2000, 1970], { mode: 'experto', challenges: false });
+    exact = gameReducer(gameReducer(exact, { type: 'SELECT_SLOT', slot: 1 }), { type: 'SET_YEAR', year: 2000 });
+    exact = gameReducer(exact, { type: 'CONFIRM' });
+    exact = gameReducer(gameReducer(exact, { type: 'TOGGLE_NAMED', teamId: 'a', field: 'artist' }), { type: 'TOGGLE_NAMED', teamId: 'a', field: 'title' });
+    expect(outcome(exact)?.winnerId).toBe('a');
+  });
+
+  it('experto: el desafiante también necesita el año exacto', () => {
+    let s = setup([1980, 1990, 2000, 1970], { mode: 'experto' });
+    s = gameReducer(gameReducer(s, { type: 'SELECT_SLOT', slot: 0 }), { type: 'SET_YEAR', year: 1970 });
+    s = gameReducer(s, { type: 'CONFIRM' });
+    expect(gameReducer(s, { type: 'CHALLENGE', teamId: 'b', slot: 1 })).toBe(s);
+    s = gameReducer(s, { type: 'CHALLENGE', teamId: 'b', slot: 1, yearGuess: 2000 });
+    s = gameReducer(s, { type: 'REVEAL' });
+    s = gameReducer(gameReducer(s, { type: 'TOGGLE_NAMED', teamId: 'b', field: 'artist' }), { type: 'TOGGLE_NAMED', teamId: 'b', field: 'title' });
+    expect(outcome(s)?.winnerId).toBe('b');
+  });
+
+  it('cooperativo: un solo equipo, cada fallo cuesta ficha y sin fichas se pierde', () => {
+    let s = setup([1980, 1990, 2000, 1970, 1960, 1950, 1940, 1930], { mode: 'coop' });
+    expect(s.teams).toHaveLength(1);
+    expect(s.teams[0].tokens).toBe(5);
+    s = { ...s, teams: [{ ...s.teams[0], tokens: 1 }] };
+    s = gameReducer(gameReducer(s, { type: 'SELECT_SLOT', slot: 0 }), { type: 'CONFIRM' });
+    expect(s.phase).toBe('reveal');
+    expect(outcome(s)?.losesToken).toBe(true);
+    s = gameReducer(s, { type: 'NEXT', now: 0 });
+    expect(s.phase).toBe('finished');
+    expect(s.lost).toBe(true);
   });
 });
 

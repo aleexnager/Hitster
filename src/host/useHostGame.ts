@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CATALOG, parseSongLines } from '../data/catalog';
 import { TEAM_COLORS } from '../data/taxonomy';
-import { canPerform, createGame, DEFAULT_CONFIG, filterSongs, gameReducer, redactForGuests, shuffle } from '../game/engine';
+import { canPerform, createGame, DEFAULT_CONFIG, filterSongs, gameReducer, MODE_RULES, redactForGuests, shuffle } from '../game/engine';
 import type { GameAction, GameConfig, GameState, Song } from '../game/types';
 import { HostSession, type PlayerInfo } from '../net/session';
 import { load, save } from '../storage';
@@ -15,13 +15,25 @@ export interface TeamDraft {
 
 export type RoomStatus = 'closed' | 'opening' | 'open' | 'error';
 
+/** single: un dispositivo «maestro» para todos; multi: cada equipo se une desde su móvil. */
+export type PlayMode = 'single' | 'multi';
+
+export const COOP_TEAM_ID = 'coop';
+
 const K = {
   config: 'temazos.config',
   teams: 'temazos.teams',
   custom: 'temazos.customSongs',
   game: 'temazos.game',
   room: 'temazos.room',
+  playMode: 'temazos.playMode',
 };
+
+/** Las partidas guardadas por versiones anteriores no tienen los campos de los modos. */
+function loadGame(): GameState | null {
+  const g = load<GameState | null>(K.game, null);
+  return g && g.named && g.config?.mode ? g : null;
+}
 
 const DEFAULT_TEAMS: TeamDraft[] = [
   { id: 't1', name: 'Equipo Rosa', color: TEAM_COLORS[0], members: [] },
@@ -49,7 +61,8 @@ export function useHostGame() {
   const [config, setConfig] = useState<GameConfig>(() => ({ ...DEFAULT_CONFIG, ...load(K.config, {}) }));
   const [teams, setTeams] = useState<TeamDraft[]>(() => load(K.teams, DEFAULT_TEAMS));
   const [customRaw, setCustomRaw] = useState<string>(() => load(K.custom, ''));
-  const [game, setGame] = useState<GameState | null>(() => load(K.game, null));
+  const [game, setGame] = useState<GameState | null>(loadGame);
+  const [playMode, setPlayMode] = useState<PlayMode>(() => load(K.playMode, 'single'));
   const [players, setPlayers] = useState<PlayerInfo[]>(() => load<RoomPersist | null>(K.room, null)?.players ?? []);
   const [roomStatus, setRoomStatus] = useState<RoomStatus>('closed');
   const [roomError, setRoomError] = useState<string | null>(null);
@@ -61,6 +74,7 @@ export function useHostGame() {
   useEffect(() => save(K.config, config), [config]);
   useEffect(() => save(K.teams, teams), [teams]);
   useEffect(() => save(K.custom, customRaw), [customRaw]);
+  useEffect(() => save(K.playMode, playMode), [playMode]);
   useEffect(() => save(K.game, game), [game]);
   useEffect(() => save(K.room, code ? { code, players } : null), [code, players]);
 
@@ -114,7 +128,15 @@ export function useHostGame() {
     };
   }, [openRoom]);
 
-  const lobbyTeams = game ? game.teams : teams;
+  // En cooperativo todos juegan en un único equipo
+  const effectiveTeams = useMemo<TeamDraft[]>(
+    () =>
+      MODE_RULES[config.mode]?.coop
+        ? [{ id: COOP_TEAM_ID, name: 'Todos juntos', color: '#3df5b0', members: teams.flatMap((t) => t.members) }]
+        : teams,
+    [config.mode, teams],
+  );
+  const lobbyTeams = game ? game.teams : effectiveTeams;
   useEffect(() => {
     session.current?.broadcast({
       teams: lobbyTeams.map(({ id, name, color }) => ({ id, name, color })),
@@ -136,8 +158,13 @@ export function useHostGame() {
   }, [game?.deadline, game?.phase, dispatch]);
 
   const startGame = useCallback(() => {
-    setGame(createGame(config, teams, shuffle(pool), Date.now()));
-  }, [config, teams, pool]);
+    // Los jugadores conectados desde su móvil aparecen como miembros de su equipo
+    const withOnline = effectiveTeams.map((t) => ({
+      ...t,
+      members: [...t.members, ...playersRef.current.filter((p) => p.teamId === t.id).map((p) => p.name)],
+    }));
+    setGame(createGame(config, withOnline, shuffle(pool), Date.now()));
+  }, [config, effectiveTeams, pool]);
 
   const rematch = useCallback(() => {
     if (!game) return;
@@ -159,6 +186,9 @@ export function useHostGame() {
     setConfig,
     teams,
     setTeams,
+    effectiveTeams,
+    playMode,
+    setPlayMode,
     customRaw,
     setCustomRaw,
     pool,
