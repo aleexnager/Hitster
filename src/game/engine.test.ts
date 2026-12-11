@@ -4,12 +4,14 @@ import {
   createGame,
   DEFAULT_CONFIG,
   filterSongs,
+  freshFirst,
   gameReducer,
   insertSorted,
   isSlotCorrect,
   MODE_RULES,
   outcome,
   redactForGuests,
+  rememberPlayed,
 } from './engine';
 import type { GameConfig, GameState, Song } from './types';
 
@@ -230,5 +232,23 @@ describe('filtros', () => {
   });
   it('las canciones propias ignoran género/país', () => {
     expect(filterSongs(songs, { ...DEFAULT_CONFIG, genres: ['rock'] }).map((s) => s.id)).toEqual(['x', 'z']);
+  });
+});
+
+describe('historial de canciones', () => {
+  const pool = [1960, 1970, 1980, 1990, 2000].map((y) => song(y));
+  it('pone primero las que no han sonado y luego las más antiguas', () => {
+    const deck = freshFirst(pool, ['s1990', 's1960']);
+    expect(deck.slice(0, 3).map((s) => s.id).sort()).toEqual(['s1970', 's1980', 's2000']);
+    expect(deck.slice(3).map((s) => s.id)).toEqual(['s1990', 's1960']);
+  });
+  it('ignora ids del historial que ya no están en el mazo', () => {
+    expect(freshFirst(pool, ['otra']).length).toBe(5);
+  });
+  it('recuerda sin duplicar, mueve al final lo repetido y recorta', () => {
+    expect(rememberPlayed(['a', 'b', 'c'], ['a', 'd'])).toEqual(['b', 'c', 'a', 'd']);
+    expect(rememberPlayed(['a', 'b', 'c'], ['d'], 3)).toEqual(['b', 'c', 'd']);
+    const same = ['a'];
+    expect(rememberPlayed(same, [])).toBe(same);
   });
 });

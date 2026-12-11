@@ -395,6 +395,25 @@ export function shuffle<T>(items: T[], rng: () => number = Math.random): T[] {
   return a;
 }
 
+/**
+ * Mazo que prioriza lo que aún no ha sonado: primero las canciones nunca jugadas (barajadas)
+ * y, solo cuando se acaban, las ya jugadas, empezando por las que sonaron hace más tiempo.
+ * `played` va de la más antigua a la más reciente.
+ */
+export function freshFirst(pool: Song[], played: string[], rng: () => number = Math.random): Song[] {
+  const age = new Map(played.map((id, i) => [id, i]));
+  const fresh = pool.filter((s) => !age.has(s.id));
+  const stale = pool.filter((s) => age.has(s.id)).sort((a, b) => age.get(a.id)! - age.get(b.id)!);
+  return [...shuffle(fresh, rng), ...stale];
+}
+
+/** Añade al historial (sin duplicados, lo más reciente al final) y lo recorta. */
+export function rememberPlayed(played: string[], ids: string[], max = 5000): string[] {
+  if (!ids.length) return played;
+  const fresh = new Set(ids);
+  return [...played.filter((id) => !fresh.has(id)), ...fresh].slice(-max);
+}
+
 export function filterSongs(songs: Song[], config: GameConfig): Song[] {
   return songs.filter((s) => {
     if (s.year < config.yearFrom || s.year > config.yearTo) return false;

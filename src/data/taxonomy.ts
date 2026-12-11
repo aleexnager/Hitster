@@ -24,6 +24,7 @@ export const COUNTRIES: Record<string, string> = {
   IE: 'Irlanda',
   CA: 'Canadá',
   AU: 'Australia',
+  NZ: 'Nueva Zelanda',
   MX: 'México',
   CO: 'Colombia',
   PR: 'Puerto Rico',
@@ -55,7 +56,7 @@ export const COUNTRY_PRESETS: { label: string; countries: string[] }[] = [
   { label: 'Solo España', countries: ['ES'] },
   { label: 'Hispano', countries: ['ES', 'MX', 'CO', 'PR', 'AR', 'CU', 'CL', 'DO', 'VE', 'PA'] },
   { label: 'Latinoamérica', countries: ['MX', 'CO', 'PR', 'AR', 'CU', 'CL', 'DO', 'VE', 'PA', 'BR'] },
-  { label: 'Anglo', countries: ['US', 'GB', 'IE', 'CA', 'AU'] },
+  { label: 'Anglo', countries: ['US', 'GB', 'IE', 'CA', 'AU', 'NZ'] },
   { label: 'Europa', countries: ['ES', 'GB', 'IE', 'FR', 'IT', 'DE', 'AT', 'NL', 'BE', 'SE', 'NO', 'DK', 'FI', 'IS', 'MD'] },
 ];
 

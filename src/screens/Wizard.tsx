@@ -29,9 +29,9 @@ import { Switch } from '../components/Switch';
 import { Tokens } from '../components/Tokens';
 import { CATALOG, parseSongLines } from '../data/catalog';
 import { COUNTRIES, COUNTRY_PRESETS, DECADES, GENRES, TEAM_COLORS } from '../data/taxonomy';
-import { minDeckSize, MODE_RULES } from '../game/engine';
+import { filterSongs, minDeckSize, MODE_RULES } from '../game/engine';
 import type { GameConfig, GameMode, SongSource } from '../game/types';
-import { newTeam, type HostGame, type PlayMode, type TeamDraft } from '../host/useHostGame';
+import { newTeam, sourceSongs, type HostGame, type PlayMode, type TeamDraft } from '../host/useHostGame';
 
 const THIS_YEAR = new Date().getFullYear();
 const ease = [0.16, 1, 0.3, 1] as const;
@@ -373,11 +373,18 @@ function CustomSongsModal({ value, onSave, onClose }: { value: string; onSave: (
   );
 }
 
+function Count({ n }: { n: number }) {
+  return <span className="chip-count">{n}</span>;
+}
+
 function MusicStep({ host }: { host: HostGame }) {
-  const { config, setConfig, pool, customRaw, effectiveTeams } = host;
+  const { config, setConfig, pool, freshCount, playedCount, resetPlayed, customRaw, effectiveTeams } = host;
   const [editCustom, setEditCustom] = useState(false);
   const set = <K extends keyof GameConfig>(key: K, value: GameConfig[K]) => setConfig({ ...config, [key]: value });
   const customCount = useMemo(() => parseSongLines(customRaw, true).songs.length, [customRaw]);
+  const base = useMemo(() => sourceSongs(config, customRaw), [config, customRaw]);
+  /** Cuántas canciones quedarían cambiando solo este filtro y dejando el resto como está. */
+  const countWith = (patch: Partial<GameConfig>) => filterSongs(base, { ...config, ...patch }).length;
   const needed = minDeckSize(effectiveTeams.length, config.cardsToWin);
   const coop = MODE_RULES[config.mode].coop;
 
@@ -391,9 +398,25 @@ function MusicStep({ host }: { host: HostGame }) {
 
   return (
     <>
-      <div className="pool-count" aria-live="polite">
-        <strong>{pool.length}</strong>
-        <span className="text-2">canciones con estos filtros</span>
+      <div className="pool-count panel" aria-live="polite">
+        <div className="pool-count-main">
+          <strong>{pool.length}</strong>
+          <span className="text-2">
+            {pool.length === 1 ? 'canción' : 'canciones'} con estos filtros <span className="muted">de {base.length}</span>
+          </span>
+        </div>
+        {playedCount > 0 && (
+          <div className="small muted">
+            {freshCount === pool.length
+              ? 'Ninguna ha sonado aún en este dispositivo.'
+              : `${freshCount} sin sonar todavía en este dispositivo. Salen primero.`}{' '}
+            {freshCount < pool.length && (
+              <button type="button" className="link-btn" onClick={resetPlayed}>
+                Olvidar las ya jugadas
+              </button>
+            )}
+          </div>
+        )}
       </div>
       {pool.length < needed && (
         <div className="notice error">Hacen falta al menos {needed}. Amplía décadas, estilos o países, o baja las cartas para ganar.</div>
@@ -409,7 +432,7 @@ function MusicStep({ host }: { host: HostGame }) {
               style={{ '--tint': `var(--d${String(d).slice(2)})` } as CSSProperties}
               onClick={() => pickDecade(d)}
             >
-              {String(d).slice(2)}s
+              {String(d).slice(2)}s <Count n={countWith({ yearFrom: d, yearTo: d + 9 })} />
             </button>
           ))}
         </div>
@@ -422,7 +445,7 @@ function MusicStep({ host }: { host: HostGame }) {
             <div className="chips">
               {Object.entries(GENRES).map(([k, label]) => (
                 <button key={k} className={`chip${config.genres.includes(k) ? ' on' : ''}`} onClick={() => set('genres', toggle(config.genres, k))}>
-                  {label}
+                  {label} <Count n={countWith({ genres: [k] })} />
                 </button>
               ))}
             </div>
@@ -434,7 +457,7 @@ function MusicStep({ host }: { host: HostGame }) {
                 const on = p.countries.length === config.countries.length && p.countries.every((c) => config.countries.includes(c));
                 return (
                   <button key={p.label} className={`chip${on ? ' on' : ''}`} onClick={() => set('countries', p.countries)}>
-                    {p.label}
+                    {p.label} <Count n={countWith({ countries: p.countries })} />
                   </button>
                 );
               })}
@@ -446,7 +469,7 @@ function MusicStep({ host }: { host: HostGame }) {
               <div className="chips" style={{ marginTop: 8 }}>
                 {Object.entries(COUNTRIES).map(([k, label]) => (
                   <button key={k} className={`chip${config.countries.includes(k) ? ' on' : ''}`} onClick={() => set('countries', toggle(config.countries, k))}>
-                    {label}
+                    {label} <Count n={countWith({ countries: [k] })} />
                   </button>
                 ))}
               </div>
@@ -610,9 +633,16 @@ export function Wizard({ host, onBack, onStart }: { host: HostGame; onBack: () =
 
       <div className="wizard-foot">
         {last ? (
-          <button className="btn primary big block" disabled={!canStart} onClick={onStart}>
-            <Trophy size={20} /> Empezar partida
-          </button>
+          <>
+            <span className="small center foot-count" aria-live="polite">
+              <ListMusic size={14} style={{ verticalAlign: '-2px' }} /> <strong className="num">{pool.length}</strong>{' '}
+              {pool.length === 1 ? 'canción' : 'canciones'} en juego
+              {host.playedCount > 0 && host.freshCount < pool.length && <span className="muted"> · {host.freshCount} nuevas</span>}
+            </span>
+            <button className="btn primary big block" disabled={!canStart} onClick={onStart}>
+              <Trophy size={20} /> Empezar partida
+            </button>
+          </>
         ) : (
           <button className="btn primary big block" onClick={() => go(1)}>
             Siguiente <ArrowRight size={20} />

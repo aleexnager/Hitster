@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import RAW from './canciones.csv?raw';
 import { CATALOG, parseSongLines } from './catalog';
 import { COUNTRIES, GENRES } from './taxonomy';
 
 describe('catálogo', () => {
   it('se parsea completo y sin errores', () => {
-    expect(CATALOG.length).toBeGreaterThan(500);
+    const { songs, errors } = parseSongLines(RAW);
+    expect(errors).toEqual([]);
+    expect(songs.length).toBe(CATALOG.length);
+    // Una línea por canción más la cabecera
+    expect(RAW.trim().split('\n').length).toBe(CATALOG.length + 1);
+    expect(CATALOG.length).toBeGreaterThan(1000);
   });
   it('ids únicos', () => {
     const ids = CATALOG.map((s) => s.id);
@@ -39,5 +45,10 @@ describe('importación de canciones propias', () => {
     expect(songs[0]).toMatchObject({ title: 'Mi canción', year: 2001, custom: true });
     expect(songs[1].genres).toEqual([]);
     expect(errors).toHaveLength(1);
+  });
+  it('ignora la cabecera si se pega el CSV entero', () => {
+    const { songs, errors } = parseSongLines('\uFEFFTítulo;Artista;Año;Géneros;Países\nMi canción;Mi grupo;2001;pop;ES', true);
+    expect(errors).toEqual([]);
+    expect(songs).toHaveLength(1);
   });
 });

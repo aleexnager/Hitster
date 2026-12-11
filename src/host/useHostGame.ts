@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CATALOG, parseSongLines } from '../data/catalog';
 import { TEAM_COLORS } from '../data/taxonomy';
-import { canPerform, createGame, DEFAULT_CONFIG, filterSongs, gameReducer, MODE_RULES, redactForGuests, shuffle } from '../game/engine';
+import {
+  canPerform,
+  createGame,
+  DEFAULT_CONFIG,
+  filterSongs,
+  freshFirst,
+  gameReducer,
+  MODE_RULES,
+  redactForGuests,
+  rememberPlayed,
+} from '../game/engine';
 import type { GameAction, GameConfig, GameState, Song } from '../game/types';
 import { HostSession, type PlayerInfo } from '../net/session';
 import { load, save } from '../storage';
@@ -27,6 +37,8 @@ const K = {
   game: 'temazos.game',
   room: 'temazos.room',
   playMode: 'temazos.playMode',
+  /** Ids de las canciones que ya han sonado en este dispositivo, de la más antigua a la más reciente. */
+  played: 'temazos.played',
 };
 
 /** Las partidas guardadas por versiones anteriores no tienen los campos de los modos. */
@@ -46,10 +58,14 @@ export function newTeam(existing: TeamDraft[]): TeamDraft {
   return { id: `t${Date.now().toString(36)}`, name: `Equipo ${existing.length + 1}`, color, members: [] };
 }
 
-export function buildPool(config: GameConfig, customRaw: string): Song[] {
+/** Canciones de la fuente elegida (catálogo, propias o ambas), antes de aplicar filtros. */
+export function sourceSongs(config: GameConfig, customRaw: string): Song[] {
   const custom = parseSongLines(customRaw, true).songs;
-  const base = config.source === 'catalog' ? CATALOG : config.source === 'custom' ? custom : [...CATALOG, ...custom];
-  return filterSongs(base, config);
+  return config.source === 'catalog' ? CATALOG : config.source === 'custom' ? custom : [...CATALOG, ...custom];
+}
+
+export function buildPool(config: GameConfig, customRaw: string): Song[] {
+  return filterSongs(sourceSongs(config, customRaw), config);
 }
 
 interface RoomPersist {
@@ -67,6 +83,7 @@ export function useHostGame() {
   const [roomStatus, setRoomStatus] = useState<RoomStatus>('closed');
   const [roomError, setRoomError] = useState<string | null>(null);
   const [code, setCode] = useState<string | null>(null);
+  const [played, setPlayed] = useState<string[]>(() => load(K.played, []));
   const session = useRef<HostSession | null>(null);
   const playersRef = useRef(players);
   playersRef.current = players;
@@ -77,8 +94,26 @@ export function useHostGame() {
   useEffect(() => save(K.playMode, playMode), [playMode]);
   useEffect(() => save(K.game, game), [game]);
   useEffect(() => save(K.room, code ? { code, players } : null), [code, players]);
+  useEffect(() => save(K.played, played), [played]);
 
   const pool = useMemo(() => buildPool(config, customRaw), [config, customRaw]);
+  const freshCount = useMemo(() => {
+    const seen = new Set(played);
+    return pool.filter((s) => !seen.has(s.id)).length;
+  }, [pool, played]);
+
+  // Historial: cada canción que llega a sonar (o que se reparte de inicio) se recuerda para
+  // que las próximas partidas empiecen por las que todavía no han salido.
+  const recorded = useRef(new Set<string>());
+  useEffect(() => {
+    if (!game) return;
+    const ids = [...Object.values(game.timelines).flat(), ...(game.current ? [game.current] : [])]
+      .map((s) => s.id)
+      .filter((id) => !recorded.current.has(id));
+    if (!ids.length) return;
+    ids.forEach((id) => recorded.current.add(id));
+    setPlayed((p) => rememberPlayed(p, ids));
+  }, [game]);
 
   const openRoom = useCallback((reuseCode?: string) => {
     if (session.current) return;
@@ -163,13 +198,17 @@ export function useHostGame() {
       ...t,
       members: [...t.members, ...playersRef.current.filter((p) => p.teamId === t.id).map((p) => p.name)],
     }));
-    setGame(createGame(config, withOnline, shuffle(pool), Date.now()));
-  }, [config, effectiveTeams, pool]);
+    recorded.current = new Set();
+    setGame(createGame(config, withOnline, freshFirst(pool, played), Date.now()));
+  }, [config, effectiveTeams, pool, played]);
 
   const rematch = useCallback(() => {
     if (!game) return;
-    setGame(createGame(game.config, game.teams, shuffle(buildPool(game.config, customRaw)), Date.now()));
-  }, [game, customRaw]);
+    recorded.current = new Set();
+    setGame(createGame(game.config, game.teams, freshFirst(buildPool(game.config, customRaw), played), Date.now()));
+  }, [game, customRaw, played]);
+
+  const resetPlayed = useCallback(() => setPlayed([]), []);
 
   const endGame = useCallback(() => setGame(null), []);
 
@@ -192,6 +231,9 @@ export function useHostGame() {
     customRaw,
     setCustomRaw,
     pool,
+    freshCount,
+    playedCount: played.length,
+    resetPlayed,
     game,
     dispatch,
     startGame,
